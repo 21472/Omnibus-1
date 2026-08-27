@@ -1,0 +1,12 @@
+assets/
+server-config.properties
+obj/
+dex/
+compiled/
+app-unsigned.apk
+app-with-dex.apk
+app-aligned.apk
+omnibus.apk
+omnibus.apk.idsig
+debug.keystore
+tools/r8.jar
