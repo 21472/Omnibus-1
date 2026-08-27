@@ -54,15 +54,30 @@ password `omnibus123`) — perfectly installable on a real device or emulator,
 but not something to publish to the Play Store as-is. For that you'd
 generate a real release key and keep it private, not committed.
 
+## Multi-device sync (optional)
+
+By default this app is a **single-device demo**: state is saved to that
+phone's local storage only, so two phones each running the APK won't see
+each other's events. To make separate devices actually sync — a driver's
+phone, a parent's phone, the school office — point the app at a real
+[`../server/`](../server/) instance:
+
+1. Deploy `server/server.js` somewhere reachable (see its README).
+2. `cp server-config.properties.example server-config.properties` and fill
+   in `API_BASE`/`API_TOKEN`.
+3. `./build.sh` again — the config gets bundled into the APK.
+
+Leave `server-config.properties` missing (or `API_BASE` empty) to keep the
+old single-device behavior; that's what ships by default.
+
 ## Known limitations of the packaged app
 
-- **Single device only.** The web app's cross-tab sync (`window.storage`)
-  doesn't exist inside a plain WebView, so this build falls back to
-  `localStorage`, scoped to this one app install. All four roles (Driver /
-  Student / Parent / Management) can be explored from one phone with state
-  persisting across restarts, but two separate phones each running this
-  APK won't see each other's events — that would need a real backend.
-- `minSdkVersion 21`, `targetSdkVersion 23` (capped by the Debian-packaged
-  `android.jar`, which only goes up to API 23). Installs and runs fine on
-  modern Android (the OS enforces a floor of targetSdk ≥ 23 for
-  installability, not a ceiling), but isn't using any post-Marshmallow API.
+- `minSdkVersion 21`, `targetSdkVersion 34` — the manifest declares 34 so
+  Android doesn't warn about an outdated target, but this was still
+  compiled against the Debian-packaged API 23 `android.jar` (the highest
+  available without hitting Google's blocked Maven repo), so no
+  post-Marshmallow API is actually used. That's fine for a single WebView
+  activity — there's nothing from newer API levels it needs.
+- `usesCleartextTraffic="true"` — needed in case the server you point this
+  at (yours, or the college's) is plain HTTP rather than HTTPS. Prefer
+  HTTPS for anything beyond a private network/LAN test.

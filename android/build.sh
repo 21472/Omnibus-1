@@ -25,6 +25,7 @@ fi
 echo "== syncing webapp source into assets =="
 mkdir -p assets
 cp ../webapp/omnibus.html assets/omnibus.html
+cp "$([ -f server-config.properties ] && echo server-config.properties || echo server-config.properties.example)" assets/server-config.properties
 
 rm -rf obj dex compiled app-unsigned.apk app-with-dex.apk app-aligned.apk omnibus.apk
 mkdir -p obj dex compiled

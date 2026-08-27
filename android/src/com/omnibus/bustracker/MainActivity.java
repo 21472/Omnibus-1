@@ -14,6 +14,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.InputStream;
+import java.net.URLEncoder;
+import java.util.Properties;
+
 /**
  * Thin native shell around the Omnibus web app (assets/omnibus.html).
  * All bus-tracker logic (event sourcing, recipients, state) lives in that
@@ -71,7 +75,42 @@ public class MainActivity extends Activity {
         });
 
         setContentView(webView);
-        webView.loadUrl("file:///android_asset/omnibus.html?native=1");
+        webView.loadUrl(buildLoadUrl());
+    }
+
+    // Reads assets/server-config.properties (bundled by build.sh from either
+    // server-config.properties or the committed .example, which ships with
+    // API_BASE empty) and turns it into the query params the web app's own
+    // storage shim understands. No server configured -> same single-device
+    // localStorage mode as before this existed.
+    private String buildLoadUrl() {
+        String apiBase = "";
+        String apiToken = "";
+        try (InputStream in = getAssets().open("server-config.properties")) {
+            Properties props = new Properties();
+            props.load(in);
+            apiBase = props.getProperty("API_BASE", "").trim();
+            apiToken = props.getProperty("API_TOKEN", "").trim();
+        } catch (Exception e) {
+            // no config file, or unreadable — fall back to single-device mode
+        }
+
+        StringBuilder url = new StringBuilder("file:///android_asset/omnibus.html?native=1");
+        if (!apiBase.isEmpty()) {
+            url.append("&api=").append(urlEncode(apiBase));
+            if (!apiToken.isEmpty()) {
+                url.append("&token=").append(urlEncode(apiToken));
+            }
+        }
+        return url.toString();
+    }
+
+    private static String urlEncode(String s) {
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (Exception e) {
+            return s;
+        }
     }
 
     private boolean hasLocationPermission() {

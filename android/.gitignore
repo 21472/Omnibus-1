@@ -1,4 +1,5 @@
 assets/
+server-config.properties
 obj/
 dex/
 compiled/

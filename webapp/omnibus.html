@@ -212,17 +212,51 @@
 <div class="toast-stack" id="toasts"></div>
 
 <script>
-/* ---- Host shims: this file runs both inside the artifact-hosting
-   sandbox (which provides its own window.storage for cross-tab sync)
-   and standalone inside the Android app's WebView (which provides
-   neither). When no host storage exists, fall back to localStorage so
-   state still persists across app restarts on a single device. ---- */
-const IS_NATIVE_APP = new URLSearchParams(location.search).get('native') === '1';
+/* ---- Host shims: this file runs three ways —
+   1. inside the artifact-hosting sandbox, which provides its own
+      window.storage for cross-tab sync;
+   2. standalone (a plain browser tab, or the Android app's WebView)
+      with a real Omnibus sync server configured via ?api=<url> — talks
+      to it over HTTP so separate devices actually see each other;
+   3. standalone with no server configured — falls back to localStorage,
+      a single-device demo mode, same as before.
+   Whichever case applies, everything above this (the actual bus-tracker
+   algorithm) only ever calls window.storage.get/set and never knows
+   which transport is underneath. ---- */
+const OMNIBUS_PARAMS = new URLSearchParams(location.search);
+const IS_NATIVE_APP = OMNIBUS_PARAMS.get('native') === '1';
+const OMNIBUS_API = (OMNIBUS_PARAMS.get('api') || '').replace(/\/$/, '');
+const OMNIBUS_TOKEN = OMNIBUS_PARAMS.get('token') || '';
+
 if(!window.storage){
-  window.storage = {
-    async set(key, value){ try{ localStorage.setItem('omnibus:'+key, value); }catch(e){} },
-    async get(key){ try{ return { value: localStorage.getItem('omnibus:'+key) }; }catch(e){ return null; } }
-  };
+  if(OMNIBUS_API){
+    window.storage = {
+      async set(key, value){
+        try{
+          await fetch(`${OMNIBUS_API}/api/storage/${encodeURIComponent(key)}`, {
+            method: 'PUT',
+            headers: OMNIBUS_TOKEN ? {'Authorization': 'Bearer '+OMNIBUS_TOKEN} : {},
+            body: value
+          });
+        }catch(e){ /* offline for this tick — the next poll retries */ }
+      },
+      async get(key){
+        try{
+          const res = await fetch(`${OMNIBUS_API}/api/storage/${encodeURIComponent(key)}`, {
+            headers: OMNIBUS_TOKEN ? {'Authorization': 'Bearer '+OMNIBUS_TOKEN} : {}
+          });
+          if(!res.ok) return {value: null};
+          const text = await res.text();
+          return {value: text || null};
+        }catch(e){ return {value: null}; }
+      }
+    };
+  } else {
+    window.storage = {
+      async set(key, value){ try{ localStorage.setItem('omnibus:'+key, value); }catch(e){} },
+      async get(key){ try{ return { value: localStorage.getItem('omnibus:'+key) }; }catch(e){ return null; } }
+    };
+  }
 }
 
 /* =========================================================

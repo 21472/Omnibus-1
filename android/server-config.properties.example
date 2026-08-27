@@ -1,0 +1,9 @@
+# Copy this file to server-config.properties (same folder) and fill in
+# your deployment before running build.sh. That file is gitignored on
+# purpose — don't commit a real token.
+#
+# Leave API_BASE empty to keep the app in single-device mode (state is
+# saved to that phone's local storage only, same as before this file
+# existed).
+API_BASE=
+API_TOKEN=
