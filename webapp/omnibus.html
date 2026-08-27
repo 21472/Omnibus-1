@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Omnibus — Bus Duty &amp; Boarding</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root{
+    --ink:#1E2A32;
+    --ink-soft:#3C4A54;
+    --paper:#F1F3ED;
+    --paper-raised:#FFFFFF;
+    --line:#D8DED4;
+    --amber:#F4A623;
+    --amber-deep:#B87A0E;
+    --teal:#2E8B84;
+    --teal-deep:#1F615C;
+    --coral:#E15B4D;
+    --coral-deep:#A83D33;
+    --slate:#5C6670;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Inter',sans-serif;}
+  h1,h2,h3,.display{font-family:'Space Grotesk',sans-serif;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+
+  /* ---- Top bar: route-badge role selector ---- */
+  #topbar{
+    background:var(--ink);color:#fff;
+    padding:14px 20px 0 20px;
+    position:sticky;top:0;z-index:10;
+  }
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+  .brand-mark{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--amber),var(--coral));flex-shrink:0;}
+  .brand-name{font-family:'Space Grotesk';font-weight:700;font-size:1.15rem;letter-spacing:.2px;}
+  .brand-sub{font-size:.72rem;color:#9AA7AF;font-family:'IBM Plex Mono';margin-left:4px;}
+  .role-row{display:flex;gap:6px;overflow-x:auto;padding-bottom:0;}
+  .role-badge{
+    border:none;cursor:pointer;padding:10px 16px 12px 16px;border-radius:10px 10px 0 0;
+    font-family:'Space Grotesk';font-weight:600;font-size:.86rem;color:#C6CDD1;
+    background:transparent;white-space:nowrap;position:relative;transition:.15s;
+  }
+  .role-badge .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;}
+  .role-badge.active{background:var(--paper);color:var(--ink);}
+  .role-badge:not(.active):hover{color:#fff;}
+
+  main{max-width:1080px;margin:0 auto;padding:22px 18px 60px 18px;}
+  .panel{background:var(--paper-raised);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:16px;}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;}
+  .panel-head h2{margin:0;font-size:1.05rem;}
+  .eyebrow{font-family:'IBM Plex Mono';font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);margin:0 0 4px 0;}
+
+  select{
+    font-family:'Inter';font-size:.9rem;padding:8px 10px;border-radius:8px;border:1px solid var(--line);
+    background:var(--paper);color:var(--ink);
+  }
+  input[type="text"], input[type="password"]{
+    font-family:'Inter';font-size:.9rem;padding:8px 10px;border-radius:8px;border:1px solid var(--line);
+    background:var(--paper);color:var(--ink);width:100%;
+  }
+  .form-field select{width:100%;}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+  @media(max-width:700px){.form-grid{grid-template-columns:1fr;}}
+  .form-field label{display:block;font-family:'IBM Plex Mono';font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--slate);margin-bottom:4px;}
+  .chk-list{display:flex;flex-wrap:wrap;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);max-height:120px;overflow-y:auto;}
+  .chk-list label{display:flex;align-items:center;gap:5px;font-size:.82rem;background:var(--paper-raised);border:1px solid var(--line);padding:4px 8px;border-radius:999px;cursor:pointer;}
+  .add-btn{background:var(--ink);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-family:'Space Grotesk';font-weight:600;font-size:.85rem;cursor:pointer;}
+  .form-msg{font-size:.8rem;margin-top:8px;}
+  .form-msg.error{color:var(--coral-deep);}
+  .form-msg.success{color:var(--teal-deep);}
+
+  /* ---- Big toggle (Driver / Student) ---- */
+  .toggle-wrap{display:flex;flex-direction:column;align-items:center;gap:16px;padding:26px 10px;}
+  .toggle-btn{
+    width:180px;height:180px;border-radius:50%;border:none;cursor:pointer;
+    font-family:'Space Grotesk';font-weight:700;font-size:1.05rem;color:#fff;
+    display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.3;
+    box-shadow:0 8px 24px rgba(0,0,0,.15);transition:transform .12s ease;
+  }
+  .toggle-btn:active{transform:scale(.96);}
+  .toggle-btn.off{background:var(--slate);}
+  .toggle-status{font-family:'IBM Plex Mono';font-size:.82rem;color:var(--slate);text-align:center;}
+  .toggle-status b{color:var(--ink);}
+
+  /* ---- Status pills ---- */
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:.78rem;font-family:'IBM Plex Mono';font-weight:500;}
+  .pill.on{background:#E3F2EF;color:var(--teal-deep);}
+  .pill.off{background:#EFEFEF;color:var(--slate);}
+  .pill.flag{background:#FCE9DE;color:var(--coral-deep);}
+  .pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor;}
+
+  /* ---- Route line / live map ---- */
+  .route-card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--paper);}
+  .route-card-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;}
+  .route-card-head .name{font-family:'Space Grotesk';font-weight:600;font-size:.92rem;}
+  .leaflet-route{width:100%;height:220px;border-radius:8px;overflow:hidden;background:#e5e5e5;}
+  .bus-pin{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:13px;transition:opacity .3s;}
+  .live-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;flex-wrap:wrap;}
+  .live-coord-text{font-family:'IBM Plex Mono';font-size:.76rem;color:var(--ink-soft);display:flex;align-items:center;gap:6px;}
+  .live-coord-text .pulse{width:8px;height:8px;border-radius:50%;display:inline-block;animation:pulse 1.4s infinite;}
+  @keyframes pulse{0%{opacity:1;}50%{opacity:.35;}100%{opacity:1;}}
+  .live-open{font-family:'Space Grotesk';font-weight:600;font-size:.78rem;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--ink);white-space:nowrap;}
+
+  /* ---- Tables / lists ---- */
+  table{width:100%;border-collapse:collapse;font-size:.86rem;}
+  th{text-align:left;font-family:'IBM Plex Mono';font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;color:var(--slate);padding:6px 8px;border-bottom:1px solid var(--line);}
+  td{padding:8px 8px;border-bottom:1px solid var(--line);}
+  tr:last-child td{border-bottom:none;}
+
+  .child-card{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--paper);}
+  .child-card .who{display:flex;flex-direction:column;}
+  .child-card .who b{font-family:'Space Grotesk';font-size:.95rem;}
+  .child-card .who span{font-size:.76rem;color:var(--slate);}
+
+  /* ---- Event log / feed ---- */
+  .feed{max-height:260px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;}
+  .feed-row{display:grid;grid-template-columns:76px 1fr auto;gap:10px;align-items:center;padding:8px 12px;font-size:.82rem;border-bottom:1px solid var(--line);}
+  .feed-row:last-child{border-bottom:none;}
+  .feed-time{font-family:'IBM Plex Mono';font-size:.72rem;color:var(--slate);}
+  .feed-recip{font-family:'IBM Plex Mono';font-size:.7rem;color:var(--slate);text-align:right;}
+
+  .toast-stack{position:fixed;bottom:16px;right:16px;left:16px;max-width:360px;margin-left:auto;z-index:50;display:flex;flex-direction:column;gap:8px;}
+  .toast{background:var(--ink);color:#fff;padding:12px 14px;border-radius:10px;font-size:.82rem;box-shadow:0 8px 20px rgba(0,0,0,.25);animation:slideIn .2s ease;}
+  .toast b{color:var(--amber);}
+  @keyframes slideIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+
+  .missing-btn{background:var(--ink);color:#fff;border:none;padding:9px 14px;border-radius:8px;font-family:'Space Grotesk';font-weight:600;font-size:.82rem;cursor:pointer;}
+  .missing-list{margin-top:10px;font-size:.85rem;}
+  .missing-list li{margin-bottom:4px;}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  @media(max-width:700px){.grid2{grid-template-columns:1fr;}}
+
+  .note{font-size:.78rem;color:var(--slate);margin-top:10px;line-height:1.5;}
+
+  /* ---- Location consent modal ---- */
+  .modal-backdrop{position:fixed;inset:0;background:rgba(30,42,50,.55);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px;}
+  .modal-card{background:var(--paper-raised);border-radius:16px;padding:24px;max-width:360px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.3);}
+  .modal-card h3{margin:0 0 8px 0;font-size:1.05rem;}
+  .modal-card p{font-size:.86rem;color:var(--slate);line-height:1.5;margin:0 0 18px 0;}
+  .modal-actions{display:flex;flex-direction:column;gap:8px;}
+  .modal-btn-primary{background:var(--amber-deep);color:#fff;border:none;padding:12px;border-radius:10px;font-family:'Space Grotesk';font-weight:600;font-size:.88rem;cursor:pointer;}
+  .modal-btn-secondary{background:transparent;color:var(--slate);border:1px solid var(--line);padding:12px;border-radius:10px;font-family:'Space Grotesk';font-weight:600;font-size:.88rem;cursor:pointer;}
+  .share-status-row{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:2px;}
+  .link-btn{background:none;border:none;color:var(--ink);font-family:'Space Grotesk';font-weight:600;font-size:.78rem;text-decoration:underline;cursor:pointer;padding:0;}
+
+  /* ---- Landing / launch screen ---- */
+  .landing{max-width:520px;margin:8vh auto 0 auto;padding:0 18px 60px 18px;text-align:center;}
+  .landing-mark{width:64px;height:64px;border-radius:18px;margin:0 auto 18px auto;background:linear-gradient(135deg,var(--amber),var(--coral));box-shadow:0 10px 30px rgba(184,122,14,.3);}
+  .landing h1{font-size:2.1rem;margin:0 0 6px 0;letter-spacing:-.02em;}
+  .landing p.tagline{color:var(--slate);font-size:.95rem;margin:0 0 34px 0;}
+  .landing-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  @media(max-width:480px){.landing-grid{grid-template-columns:1fr;}}
+  .landing-card{background:var(--paper-raised);border:1px solid var(--line);border-radius:14px;padding:20px 16px;cursor:pointer;text-align:left;transition:.15s;}
+  .landing-card:hover{border-color:var(--ink);transform:translateY(-2px);}
+  .landing-card .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-bottom:10px;}
+  .landing-card h3{margin:0 0 4px 0;font-size:1rem;}
+  .landing-card p{margin:0;font-size:.78rem;color:var(--slate);line-height:1.4;}
+  .landing-foot{margin-top:30px;font-size:.76rem;color:var(--slate);}
+
+  /* ---- Login screens ---- */
+  .login-wrap{max-width:340px;margin:8vh auto 0 auto;padding:0 18px 60px 18px;}
+  .login-wrap .form-field{margin-bottom:14px;}
+  .login-hint{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:18px;font-size:.78rem;color:var(--slate);}
+  .login-hint b{color:var(--ink);}
+  .logout-row{text-align:right;margin-bottom:-6px;}
+  .del-btn{background:none;border:none;color:var(--coral-deep);cursor:pointer;font-family:'IBM Plex Mono';font-size:.72rem;text-decoration:underline;padding:0;}
+
+  /* ---- Splash / launch logo screen ---- */
+  #splashScreen{
+    position:fixed;inset:0;z-index:100;
+    background:var(--ink);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    transition:opacity .5s ease;
+  }
+  #splashScreen.fade-out{opacity:0;pointer-events:none;}
+  .splash-mark{
+    width:96px;height:96px;border-radius:26px;
+    background:linear-gradient(135deg,var(--amber),var(--coral));
+    box-shadow:0 20px 50px rgba(0,0,0,.35);
+    margin-bottom:22px;
+    animation:splash-pop .5s ease;
+  }
+  @keyframes splash-pop{from{transform:scale(.7);opacity:0;}to{transform:scale(1);opacity:1;}}
+  .splash-name{font-family:'Space Grotesk';font-weight:700;font-size:2.1rem;color:#fff;letter-spacing:-.02em;}
+  .splash-sub{font-family:'IBM Plex Mono';font-size:.8rem;color:#9AA7AF;margin-top:10px;}
+</style>
+</head>
+<body>
+
+<div id="splashScreen">
+  <div class="splash-mark"></div>
+  <div class="splash-name">Omnibus</div>
+  <div class="splash-sub">Bus Duty &amp; Boarding</div>
+</div>
+
+<div id="topbar">
+  <div class="brand" onclick="setRole('landing')" style="cursor:pointer" title="Back to home">
+    <div class="brand-mark"></div>
+    <div class="brand-name">Omnibus</div>
+    <div class="brand-sub">on-duty · on-board · live GPS trail</div>
+  </div>
+  <div class="role-row" id="roleRow"></div>
+</div>
+
+<main id="app"></main>
+<div class="toast-stack" id="toasts"></div>
+
+<script>
+/* ---- Host shims: this file runs both inside the artifact-hosting
+   sandbox (which provides its own window.storage for cross-tab sync)
+   and standalone inside the Android app's WebView (which provides
+   neither). When no host storage exists, fall back to localStorage so
+   state still persists across app restarts on a single device. ---- */
+const IS_NATIVE_APP = new URLSearchParams(location.search).get('native') === '1';
+if(!window.storage){
+  window.storage = {
+    async set(key, value){ try{ localStorage.setItem('omnibus:'+key, value); }catch(e){} },
+    async get(key){ try{ return { value: localStorage.getItem('omnibus:'+key) }; }catch(e){ return null; } }
+  };
+}
+
+/* =========================================================
+   DATA MODEL  (mirrors Sections 3 & 6 of the spec)
+   ========================================================= */
+// NOTE ON ORGS: every bus/driver/student/guardian record carries an
+// `orgId`. An org is simply the id of the Management (admin) account
+// that owns it — each admin account is its own isolated fleet. The
+// seed data below all belongs to the default admin, 'm1'.
+const buses = [
+  {id:'b1', name:'Bus 4',  orgId:'m1', color:'#B87A0E', accent:'#F4A623',
+    stops:[[37.7599,-122.4148],[37.7650,-122.4194],[37.7699,-122.4254],[37.7749,-122.4312],[37.7793,-122.4368]]},
+  {id:'b2', name:'Bus 7',  orgId:'m1', color:'#1F615C', accent:'#2E8B84',
+    stops:[[37.7530,-122.4900],[37.7480,-122.4830],[37.7440,-122.4760],[37.7400,-122.4690],[37.7360,-122.4620]]},
+  {id:'b3', name:'Bus 12', orgId:'m1', color:'#A83D33', accent:'#E15B4D',
+    stops:[[37.7810,-122.4900],[37.7790,-122.4820],[37.7770,-122.4740],[37.7750,-122.4660],[37.7730,-122.4580]]},
+];
+const drivers = [
+  {id:'d1', name:'Marcus Bell', orgId:'m1', username:'marcus', password:'drive123'},
+  {id:'d2', name:'Denise Ruiz', orgId:'m1', username:'denise', password:'drive123'},
+  {id:'d3', name:'Alan Cho', orgId:'m1', username:'alan', password:'drive123'},
+];
+const driverBusAssignment = { d1:'b1', d2:'b2', d3:'b3' }; // busOf(driver, today)
+
+const students = [
+  {id:'s1', name:'Ava Thompson',  orgId:'m1', busId:'b1', username:'ava', password:'ride123'},
+  {id:'s2', name:'Liam Thompson', orgId:'m1', busId:'b1', username:'liam', password:'ride123'},
+  {id:'s3', name:'Noah Patel',    orgId:'m1', busId:'b2', username:'noah', password:'ride123'},
+  {id:'s4', name:'Maya Singh',    orgId:'m1', busId:'b2', username:'maya', password:'ride123'},
+  {id:'s5', name:'Ella Fischer',  orgId:'m1', busId:'b3', username:'ella', password:'ride123'},
+  {id:'s6', name:'Owen Brooks',   orgId:'m1', busId:'b3', username:'owen', password:'ride123'},
+];
+const guardians = [
+  {id:'g1', name:'Rachel Thompson', orgId:'m1', children:['s1','s2'], username:'rachel', password:'family123'},
+  {id:'g2', name:'Priya Patel',     orgId:'m1', children:['s3'], username:'priya', password:'family123'},
+  {id:'g3', name:'Sam Singh',       orgId:'m1', children:['s4'], username:'sam', password:'family123'},
+  {id:'g4', name:'Diane Fischer',   orgId:'m1', children:['s5'], username:'diane', password:'family123'},
+  {id:'g5', name:'Marcus Brooks',   orgId:'m1', children:['s6'], username:'marcusb', password:'family123'},
+];
+
+// Generic per-org filters — an "org" is just a Management account id.
+const busesInOrg = oid => buses.filter(b=>b.orgId===oid);
+const driversInOrg = oid => drivers.filter(d=>d.orgId===oid);
+const studentsInOrg = oid => students.filter(s=>s.orgId===oid);
+const guardiansInOrg = oid => guardians.filter(g=>g.orgId===oid);
+const eventsInOrg = oid => events.filter(e=>e.orgId===oid);
+const pendingInOrg = oid => pendingAccounts.filter(p=>p.orgId===oid);
+function currentOrgId(){ const a = currentManagementAccount(); return a ? a.id : null; }
+// Convenience shorthands scoped to whichever admin is currently logged in.
+const myBuses = () => busesInOrg(currentOrgId());
+const myDrivers = () => driversInOrg(currentOrgId());
+const myStudents = () => studentsInOrg(currentOrgId());
+const myGuardians = () => guardiansInOrg(currentOrgId());
+const myEvents = () => eventsInOrg(currentOrgId());
+const myPendingAccounts = () => pendingInOrg(currentOrgId());
+
+// f: student -> bus
+const busOfStudent = id => students.find(s=>s.id===id).busId;
+// busOf: driver, date -> bus (single "today")
+const busOfDriver = id => driverBusAssignment[id];
+// p: student -> guardians
+const guardiansOfStudent = sid => guardians.filter(g=>g.children.includes(sid));
+// f^-1(b): all students on a bus
+const studentsOnBus = bid => students.filter(s=>s.busId===bid);
+// which driver is running a bus today
+const driverOfBus = bid => Object.keys(driverBusAssignment).find(d=>driverBusAssignment[d]===bid);
+
+/* =========================================================
+   EVENT LOG (append-only) + READ-MODEL PROJECTIONS
+   ========================================================= */
+let events = [];              // {id, actorType, actorId, eventType, tClient, tServer, flagged}
+let driverStatus = {};        // driverId -> {status, since}
+let studentStatus = {};       // studentId -> {status, since}
+
+function newEventId(){ return `${Date.now()}-${Math.random().toString(36).slice(2,8)}`; }
+
+// State(actor, date) per spec Section 3.2 — status is scoped to a single day,
+// not "latest event ever". Without this, a student who forgets to tap OFF
+// stays ON forever and the missing-student roll call (5.4) would never catch
+// a genuinely missed pickup the next morning.
+function isSameDay(a,b){ return a.toDateString() === b.toDateString(); }
+
+function recomputeReadModels(list){
+  const today = new Date();
+  const dS={}, sS={};
+  list.slice().reverse().forEach(ev=>{ // oldest -> newest, last write wins (the fold)
+    if(!isSameDay(ev.tServer, today)) return; // only today's events define today's state
+    if(ev.actorType==='DRIVER') dS[ev.actorId] = {status:ev.eventType, since:ev.tServer};
+    else sS[ev.actorId] = {status:ev.eventType, since:ev.tServer, flagged:ev.flagged};
+  });
+  driverStatus = dS;
+  studentStatus = sS;
+}
+
+function appendEvent(actorType, actorId, eventType, opts={}){
+  const now = new Date();
+  const who = actorType==='DRIVER' ? drivers.find(d=>d.id===actorId) : students.find(s=>s.id===actorId);
+  const ev = { id: newEventId(), actorType, actorId, eventType, tClient: now, tServer: now, flagged: !!opts.flagged, orgId: who?.orgId };
+  events.unshift(ev); // newest first for the feed
+  if(actorType==='DRIVER'){
+    driverStatus[actorId] = {status:eventType, since:now};
+  } else {
+    studentStatus[actorId] = {status:eventType, since:now};
+  }
+  const recipients = computeRecipients(ev);
+  pushToast(ev, recipients);
+  saveEventsToStorage();
+  return ev;
+}
+
+/* ---- shared event log: every role (driver/student/parent/management)
+   reads the SAME log via the artifact's shared storage, so a driver
+   toggling on one screen is what every other screen actually sees.
+   This is a best-effort enhancement — if the storage backend isn't
+   available in this environment, we quietly stop trying and the app
+   keeps working fine locally within the current tab. ---- */
+let sharedSyncOK = true;
+
+async function saveEventsToStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    const serializable = events.map(ev=>({...ev, tClient: ev.tClient.toISOString(), tServer: ev.tServer.toISOString()}));
+    await window.storage.set('busEvents', JSON.stringify(serializable), true);
+  }catch(e){ sharedSyncOK = false; }
+}
+
+// Section 5.5's auto-timeout: a driver who never taps "End route" leaves an
+// open-ended ON interval. Once their most recent event is an ON from a
+// previous day, system-generate the missing OFF, flagged for review, so the
+// duty interval closes and tomorrow starts clean instead of stuck ON.
+function closeStaleDriverSessions(){
+  const today = new Date();
+  const latestByDriver = {};
+  events.forEach(ev=>{ // events is newest-first, so the first hit per driver is their latest
+    if(ev.actorType!=='DRIVER' || latestByDriver[ev.actorId]) return;
+    latestByDriver[ev.actorId] = ev;
+  });
+  Object.entries(latestByDriver).forEach(([driverId, ev])=>{
+    if(ev.eventType==='ON' && !isSameDay(ev.tServer, today) && drivers.find(d=>d.id===driverId)){
+      appendEvent('DRIVER', driverId, 'OFF', {flagged:true, autoClosed:true});
+    }
+  });
+}
+
+async function pollEventsFromStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    const res = await window.storage.get('busEvents', true);
+    if(!res || !res.value) return;
+    const remote = JSON.parse(res.value);
+    if(remote.length === events.length) return; // nothing new
+    events = remote.map(ev=>({...ev, tClient:new Date(ev.tClient), tServer:new Date(ev.tServer)}));
+    recomputeReadModels(events);
+    closeStaleDriverSessions();
+    render();
+  }catch(e){ /* no shared log yet, or storage unavailable — ignore */ }
+}
+
+/* =========================================================
+   PEOPLE MANAGEMENT (Management-only): create new students and
+   parents/guardians, each with their own username + password.
+   Note: this is a demo — credentials are stored as plain text in
+   this app's own state/shared storage, not a real auth system.
+   ========================================================= */
+function newPersonId(prefix){ return `${prefix}${Date.now()}${Math.floor(Math.random()*1000)}`; }
+
+function addStudent({name, busId, guardianIds, username, password}){
+  const student = {id:newPersonId('s'), name, orgId:currentOrgId(), busId, username, password};
+  students.push(student);
+  guardianIds.forEach(gid=>{
+    const g = guardians.find(x=>x.id===gid);
+    if(g && !g.children.includes(student.id)) g.children.push(student.id);
+  });
+  savePeopleToStorage();
+  return student;
+}
+
+function addGuardian({name, studentIds, username, password}){
+  const guardian = {id:newPersonId('g'), name, orgId:currentOrgId(), children:[...studentIds], username, password};
+  guardians.push(guardian);
+  savePeopleToStorage();
+  return guardian;
+}
+
+function deleteStudent(id){
+  const idx = students.findIndex(s=>s.id===id);
+  if(idx===-1 || students[idx].orgId!==currentOrgId()) return;
+  students.splice(idx,1);
+  guardians.forEach(g=>{ g.children = g.children.filter(cid=>cid!==id); });
+  delete studentStatus[id];
+  if(state.studentId===id){ state.studentId = null; auth.student = null; }
+  savePeopleToStorage();
+  render();
+}
+
+function deleteGuardian(id){
+  const idx = guardians.findIndex(g=>g.id===id);
+  if(idx===-1 || guardians[idx].orgId!==currentOrgId()) return;
+  guardians.splice(idx,1);
+  if(state.guardianId===id){ state.guardianId = null; auth.parent = null; }
+  savePeopleToStorage();
+  render();
+}
+
+function handleDeleteStudent(id, name){
+  if(confirm(`Delete ${name}? This removes their account and boarding history from the roster. This can't be undone.`)) deleteStudent(id);
+}
+function handleDeleteGuardian(id, name){
+  if(confirm(`Delete ${name}'s parent account? This can't be undone.`)) deleteGuardian(id);
+}
+
+async function savePeopleToStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    await window.storage.set('busPeople', JSON.stringify({students, guardians}), true);
+  }catch(e){ sharedSyncOK = false; }
+}
+
+async function pollPeopleFromStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    const res = await window.storage.get('busPeople', true);
+    if(!res || !res.value) return;
+    const remote = JSON.parse(res.value);
+    let changed = false;
+    (remote.students||[]).forEach(rs=>{
+      if(!students.find(s=>s.id===rs.id)){ students.push(rs); changed = true; }
+    });
+    (remote.guardians||[]).forEach(rg=>{
+      const existing = guardians.find(g=>g.id===rg.id);
+      if(!existing){ guardians.push(rg); changed = true; }
+      else if(JSON.stringify(existing.children) !== JSON.stringify(rg.children)){ existing.children = rg.children; changed = true; }
+    });
+    if(changed) render();
+  }catch(e){ /* no shared people yet, or storage unavailable — ignore */ }
+}
+
+/* =========================================================
+   FLEET MANAGEMENT (Management-only): add a new bus, complete
+   with a generated route around a chosen location and a new
+   driver assigned to run it today.
+   ========================================================= */
+const FLEET_PALETTE = ['#7A5C1E','#2D5B7A','#5C3B7A','#3B7A4E','#7A3B54','#7A5C3B'];
+
+function generateRouteStops(centerLat, centerLng){
+  // a simple 5-point wavy route around the chosen center, same shape
+  // as the seed routes — enough to draw a real path on the map.
+  const jitter = [[-0.010,-0.006],[-0.004,0.006],[0.002,-0.007],[0.008,0.005],[0.013,-0.004]];
+  return jitter.map(([dLat,dLng]) => [centerLat+dLat, centerLng+dLng]);
+}
+
+function addBus({name, centerLat, centerLng, driverName, driverUsername, driverPassword}){
+  const orgId = currentOrgId();
+  const paletteColor = FLEET_PALETTE[busesInOrg(orgId).length % FLEET_PALETTE.length];
+  const bus = {
+    id: newPersonId('b'),
+    name,
+    orgId,
+    color: paletteColor,
+    accent: paletteColor,
+    stops: generateRouteStops(centerLat, centerLng),
+  };
+  buses.push(bus);
+  const driver = {id:newPersonId('d'), name:driverName, orgId, username:driverUsername, password:driverPassword};
+  drivers.push(driver);
+  driverBusAssignment[driver.id] = bus.id;
+  saveFleetToStorage();
+  return {bus, driver};
+}
+
+function deleteBus(id){
+  const bus = buses.find(b=>b.id===id);
+  if(!bus || bus.orgId!==currentOrgId()) return;
+  const drv = drivers.find(d=>d.id===driverOfBus(id));
+  if(studentsOnBus(id).length > 0){
+    alert(`Can't delete ${bus.name} — it still has students assigned. Delete or reassign them first.`);
+    return;
+  }
+  if(drv && driverStatus[drv.id]?.status==='ON'){
+    alert(`Can't delete ${bus.name} — the driver is currently on duty. End the route first.`);
+    return;
+  }
+  if(drv){
+    stopDeviceLocation(drv.id, id);
+    if(state.driverId===drv.id){ state.driverId = null; auth.driver = null; }
+    const di = drivers.findIndex(d=>d.id===drv.id);
+    if(di>-1) drivers.splice(di,1);
+    delete driverBusAssignment[drv.id];
+  }
+  const bi = buses.findIndex(b=>b.id===id);
+  if(bi>-1) buses.splice(bi,1);
+  delete busSimStart[id];
+  delete driverRealPos[id];
+  delete driverGeoSource[id];
+  delete sharedBusPositions[id];
+  delete lastPositionPush[id];
+  delete busTrails[id];
+  saveFleetToStorage();
+  render();
+}
+
+function handleDeleteBus(id, name){
+  if(confirm(`Delete ${name} and its driver? This can't be undone.`)) deleteBus(id);
+}
+
+async function saveFleetToStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    await window.storage.set('busFleet', JSON.stringify({buses, drivers, driverBusAssignment}), true);
+  }catch(e){ sharedSyncOK = false; }
+}
+
+async function pollFleetFromStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    const res = await window.storage.get('busFleet', true);
+    if(!res || !res.value) return;
+    const remote = JSON.parse(res.value);
+    let changed = false;
+    (remote.buses||[]).forEach(rb=>{
+      if(!buses.find(b=>b.id===rb.id)){ buses.push(rb); changed = true; }
+    });
+    (remote.drivers||[]).forEach(rd=>{
+      if(!drivers.find(d=>d.id===rd.id)){ drivers.push(rd); changed = true; }
+    });
+    Object.keys(remote.driverBusAssignment||{}).forEach(did=>{
+      if(driverBusAssignment[did] !== remote.driverBusAssignment[did]){ driverBusAssignment[did] = remote.driverBusAssignment[did]; changed = true; }
+    });
+    if(changed) render();
+  }catch(e){ /* no shared fleet yet, or storage unavailable — ignore */ }
+}
+
+function useMyLocationForNewBus(){
+  if(!('geolocation' in navigator)){
+    state.busFormMsg = {type:'error', text:'Geolocation is not available in this browser.'};
+    render();
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos=>{
+      document.getElementById('newBusLat').value = pos.coords.latitude.toFixed(5);
+      document.getElementById('newBusLng').value = pos.coords.longitude.toFixed(5);
+    },
+    err=>{
+      state.busFormMsg = {type:'error', text:`Couldn't get your location (${err.message}).`};
+      render();
+    }
+  );
+}
+
+function handleAddBus(){
+  const name = document.getElementById('newBusName').value.trim();
+  const driverName = document.getElementById('newBusDriver').value.trim();
+  const driverUsername = document.getElementById('newBusDriverUser').value.trim();
+  const driverPassword = document.getElementById('newBusDriverPass').value;
+  const lat = parseFloat(document.getElementById('newBusLat').value);
+  const lng = parseFloat(document.getElementById('newBusLng').value);
+  if(!name || !driverName || !driverUsername || !driverPassword || Number.isNaN(lat) || Number.isNaN(lng)){
+    state.busFormMsg = {type:'error', text:'Bus name, driver name, driver username/password, and a valid route center (latitude & longitude) are all required.'};
+    render();
+    return;
+  }
+  const {bus, driver} = addBus({name, centerLat:lat, centerLng:lng, driverName, driverUsername, driverPassword});
+  state.busFormMsg = {type:'success', text:`Added ${bus.name} with ${driver.name} as driver — they can log in now, and it appears everywhere in the app.`};
+  render();
+}
+
+function handleAddStudent(){
+  const name = document.getElementById('newStudentName').value.trim();
+  const busId = document.getElementById('newStudentBus').value;
+  const username = document.getElementById('newStudentUser').value.trim();
+  const password = document.getElementById('newStudentPass').value;
+  const guardianIds = Array.from(document.querySelectorAll('.newStudentGuardianChk:checked')).map(el=>el.value);
+  if(!name || !username || !password){
+    state.studentFormMsg = {type:'error', text:'Name, username, and password are all required.'};
+    render();
+    return;
+  }
+  addStudent({name, busId, guardianIds, username, password});
+  state.studentFormMsg = {type:'success', text:`Added ${name} with a login — they'll now appear in the Student App.`};
+  render();
+}
+
+function handleAddGuardian(){
+  const name = document.getElementById('newGuardianName').value.trim();
+  const username = document.getElementById('newGuardianUser').value.trim();
+  const password = document.getElementById('newGuardianPass').value;
+  const studentIds = Array.from(document.querySelectorAll('.newGuardianStudentChk:checked')).map(el=>el.value);
+  if(!name || !username || !password){
+    state.guardianFormMsg = {type:'error', text:'Name, username, and password are all required.'};
+    render();
+    return;
+  }
+  addGuardian({name, studentIds, username, password});
+  state.guardianFormMsg = {type:'success', text:`Added ${name} with a login — they'll now appear in the Parent App.`};
+  render();
+}
+
+function computeRecipients(ev){
+  if(ev.actorType==='DRIVER'){
+    const bid = busOfDriver(ev.actorId);
+    const bus = buses.find(b=>b.id===bid);
+    const ppl = new Set();
+    studentsOnBus(bid).forEach(s=> guardiansOfStudent(s.id).forEach(g=>ppl.add(g.name)));
+    return {count: ppl.size, label: `${ppl.size} guardian(s) on ${bus?bus.name:'a bus'} + Management`};
+  } else {
+    const gset = guardiansOfStudent(ev.actorId);
+    return {count: gset.length, label: `${gset.map(g=>g.name).join(', ')||'no guardians on file'} + Management`};
+  }
+}
+
+function pushToast(ev, recipients){
+  const el = document.getElementById('toasts');
+  const who = (ev.actorType==='DRIVER' ? drivers.find(d=>d.id===ev.actorId) : students.find(s=>s.id===ev.actorId))?.name || '(removed account)';
+  const verb = ev.actorType==='DRIVER'
+    ? (ev.eventType==='ON' ? 'started the route' : 'ended the route')
+    : (ev.eventType==='ON' ? 'boarded the bus' : 'exited the bus');
+  const flagNote = ev.autoClosed
+    ? ' <span style="color:#E15B4D">(auto-closed — driver never tapped off)</span>'
+    : (ev.flagged ? ' <span style="color:#E15B4D">(before driver check-in)</span>' : '');
+  const div = document.createElement('div');
+  div.className='toast';
+  div.innerHTML = `<b>${who}</b> ${verb}${flagNote}<br><span style="opacity:.7">→ ${recipients.label}</span>`;
+  el.appendChild(div);
+  setTimeout(()=>div.remove(), 4200);
+}
+
+/* ---- action handlers (Sections 5.1 / 5.2 / 5.3) ---- */
+let driverRealPos = {};   // busId -> [lat,lng] from navigator.geolocation
+let driverWatchIds = {};  // driverId -> watch id
+let driverGeoSource = {}; // busId -> 'device' | 'simulated'
+
+function startDeviceLocation(driverId, busId){
+  if(!('geolocation' in navigator)){
+    driverGeoSource[busId] = 'simulated';
+    return;
+  }
+  driverWatchIds[driverId] = navigator.geolocation.watchPosition(
+    pos => {
+      driverRealPos[busId] = [pos.coords.latitude, pos.coords.longitude];
+      driverGeoSource[busId] = 'device';
+    },
+    err => {
+      // permission denied / unavailable — fall back to the simulated route
+      driverGeoSource[busId] = 'simulated';
+      pushSystemToast(`Couldn't use your device location (${err.message}). Showing a simulated position instead.`);
+    },
+    {enableHighAccuracy:true, maximumAge:5000, timeout:10000}
+  );
+}
+function stopDeviceLocation(driverId, busId){
+  if(driverWatchIds[driverId] != null && 'geolocation' in navigator){
+    navigator.geolocation.clearWatch(driverWatchIds[driverId]);
+  }
+  delete driverWatchIds[driverId];
+  delete driverRealPos[busId];
+  delete driverGeoSource[busId];
+}
+function pushSystemToast(msg){
+  const el = document.getElementById('toasts');
+  const div = document.createElement('div');
+  div.className='toast';
+  div.innerHTML = msg;
+  el.appendChild(div);
+  setTimeout(()=>div.remove(), 5200);
+}
+
+function toggleDriver(driverId){
+  const cur = driverStatus[driverId]?.status || 'OFF';
+  const next = cur==='ON' ? 'OFF' : 'ON';
+  const bid = busOfDriver(driverId);
+  appendEvent('DRIVER', driverId, next);
+  if(next==='ON'){
+    busSimStart[bid] = Date.now(); // simulated position runs immediately so the map isn't blank while they decide
+    busTrails[bid] = []; // fresh GPS trail for this trip
+    state.locationPrompt = {driverId, busId:bid};
+  } else {
+    busSimStart[bid] = null;
+    stopDeviceLocation(driverId, bid);
+    state.locationPrompt = null;
+  }
+  render();
+}
+
+function confirmShareLocation(){
+  const {driverId, busId} = state.locationPrompt || {};
+  state.locationPrompt = null;
+  if(!driverId) return;
+  startDeviceLocation(driverId, busId);
+  pushSystemToast(`Requesting your device's location — students and parents on this route will see it live once you allow it.`);
+  render();
+}
+function declineShareLocation(){
+  state.locationPrompt = null;
+  pushSystemToast(`Continuing with a simulated route position instead of your real location.`);
+  render();
+}
+function shareLocationLater(driverId){
+  const busId = busOfDriver(driverId);
+  state.locationPrompt = {driverId, busId};
+  render();
+}
+function stopSharingLocation(driverId){
+  const busId = busOfDriver(driverId);
+  stopDeviceLocation(driverId, busId);
+  pushSystemToast(`Stopped sharing your real location. Falling back to the simulated route.`);
+  render();
+}
+
+function toggleStudent(studentId){
+  const cur = studentStatus[studentId]?.status || 'OFF';
+  const next = cur==='ON' ? 'OFF' : 'ON';
+  let flagged = false;
+  if(next==='ON'){
+    const drv = driverOfBus(busOfStudent(studentId));
+    const driverOn = driverStatus[drv]?.status === 'ON';
+    if(!driverOn) flagged = true; // accept, but flag rather than silently accept nonsense
+  }
+  appendEvent('STUDENT', studentId, next, {flagged});
+  render();
+}
+
+/* =========================================================
+   LIVE POSITION SIMULATION (Section 10, layered on read-model)
+   Ping-pong along each bus's route path while driver is ON.
+   ========================================================= */
+let busSimStart = {}; // busId -> ms timestamp when it started moving
+const ONE_WAY_MS = 26000;
+
+function busProgress(busId){
+  const start = busSimStart[busId];
+  if(!start) return 0;
+  const t = ((Date.now()-start) / ONE_WAY_MS) % 2;
+  return t <= 1 ? t : 2 - t;
+}
+
+/* ---- Live position math shared by every map/readout on screen: a real
+   coordinate, ticked forward each frame and kept in sync by JS, rendered
+   with OpenStreetMap tiles (key-free, no billing account needed). ---- */
+function haversine(a,b){
+  const R=6371000, toRad=d=>d*Math.PI/180;
+  const dLat=toRad(b[0]-a[0]), dLng=toRad(b[1]-a[1]);
+  const s = Math.sin(dLat/2)**2 + Math.cos(toRad(a[0]))*Math.cos(toRad(b[0]))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(s));
+}
+
+function busGeometry(bus){
+  if(bus._geom) return bus._geom;
+  let cum=[0], total=0;
+  for(let i=1;i<bus.stops.length;i++){ total += haversine(bus.stops[i-1],bus.stops[i]); cum.push(total); }
+  bus._geom = {cum, total};
+  return bus._geom;
+}
+
+function pointAtProgress(bus, p){
+  const {cum, total} = busGeometry(bus);
+  const target = p*total;
+  for(let i=1;i<cum.length;i++){
+    if(target <= cum[i] || i===cum.length-1){
+      const segLen = cum[i]-cum[i-1] || 1;
+      const r = (target-cum[i-1])/segLen;
+      const a = bus.stops[i-1], b = bus.stops[i];
+      return [a[0]+(b[0]-a[0])*r, a[1]+(b[1]-a[1])*r];
+    }
+  }
+  return bus.stops[0];
+}
+
+// This tab's own authoritative read on a bus's position — only true in the
+// tab where the driver actually toggled ON (real GPS, or local simulation).
+function localBusPosition(bus){
+  const real = driverRealPos[bus.id];
+  if(real) return {pos: real, source: 'device'};
+  if(busSimStart[bus.id]) return {pos: pointAtProgress(bus, busProgress(bus.id)), source: 'simulated'};
+  return null;
+}
+
+let sharedBusPositions = {}; // busId -> {lat,lng,source,ts} learned from other tabs via shared storage
+let busTrails = {}; // busId -> [[lat,lng], ...] breadcrumb of actual positions visited this trip
+
+function recordTrailPoint(busId, pos){
+  if(!busTrails[busId]) busTrails[busId] = [];
+  const trail = busTrails[busId];
+  const last = trail[trail.length-1];
+  if(!last || haversine(last, pos) > 12){ // only add a point once it's moved a bit, to keep the trail clean
+    trail.push(pos);
+    if(trail.length > 500) trail.shift();
+  }
+}
+
+// What every screen (driver/student/parent/management) should actually show:
+// this tab's own reading if it has one, otherwise the shared value pushed by
+// whichever tab is running the driver — never a disconnected stub location.
+function getBusPosition(bus){
+  const local = localBusPosition(bus);
+  if(local) return local.pos;
+  const shared = sharedBusPositions[bus.id];
+  if(shared) return [shared.lat, shared.lng];
+  return bus.stops[0];
+}
+function getBusPositionSource(bus){
+  const local = localBusPosition(bus);
+  if(local) return local.source;
+  const shared = sharedBusPositions[bus.id];
+  return shared ? shared.source : null;
+}
+
+let lastPositionPush = {};
+const POSITION_PUSH_MS = 2500;
+async function pushLocalPositions(){
+  if(!sharedSyncOK) return;
+  const updates = {};
+  let any = false;
+  buses.forEach(bus=>{
+    const local = localBusPosition(bus);
+    if(!local) return;
+    const now = Date.now();
+    if(lastPositionPush[bus.id] && now - lastPositionPush[bus.id] < POSITION_PUSH_MS) return;
+    lastPositionPush[bus.id] = now;
+    updates[bus.id] = {lat:local.pos[0], lng:local.pos[1], source:local.source, ts:now, trail:busTrails[bus.id]||[]};
+    any = true;
+  });
+  if(!any) return;
+  try{
+    Object.assign(sharedBusPositions, updates);
+    await window.storage.set('busLive', JSON.stringify(sharedBusPositions), true);
+  }catch(e){ sharedSyncOK = false; }
+}
+
+async function pollSharedPositions(){
+  if(!sharedSyncOK) return;
+  try{
+    const res = await window.storage.get('busLive', true);
+    if(res && res.value){
+      const remote = JSON.parse(res.value);
+      sharedBusPositions = {...sharedBusPositions, ...remote};
+      Object.entries(remote).forEach(([busId, v])=>{
+        if(v.trail && v.trail.length && !localBusPosition({id:busId})){
+          // only adopt the remote trail if this tab isn't the one actually driving
+          busTrails[busId] = v.trail;
+        }
+      });
+    }
+  }catch(e){ /* nothing shared yet, or storage unavailable — ignore */ }
+}
+
+function osmLiveUrl(lat,lng){
+  return `https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lng.toFixed(5)}#map=17/${lat.toFixed(5)}/${lng.toFixed(5)}`;
+}
+
+/* ---- OpenStreetMap (Leaflet, key-free): one map instance per (bus, scope)
+   card on screen, with a marker that animates live on the tiles. ---- */
+let mapInstances = {}; // key -> {map, marker, busId}
+
+function initOsmMap(key, containerId, bus){
+  const el = document.getElementById(containerId);
+  if(!el || mapInstances[key]) return;
+  if(typeof L === 'undefined'){
+    el.innerHTML = `<div class="note" style="padding:14px">Map library didn't load — <a href="${osmLiveUrl(...getBusPosition(bus))}" target="_blank" rel="noopener">open live location in OpenStreetMap ↗</a></div>`;
+    return;
+  }
+  try{
+    const [lat,lng] = getBusPosition(bus);
+    const map = L.map(containerId,{zoomControl:false,attributionControl:true,scrollWheelZoom:false}).setView([lat,lng], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      maxZoom:19, attribution:'&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    L.polyline(bus.stops,{color:bus.accent,weight:4,opacity:.45,dashArray:'1 8'}).addTo(map);
+    const trail = L.polyline(busTrails[bus.id]||[], {color:bus.color, weight:4, opacity:.95}).addTo(map);
+    const icon = L.divIcon({className:'', html:`<div class="bus-pin" style="background:${bus.color}">🚌</div>`, iconSize:[24,24], iconAnchor:[12,12]});
+    const marker = L.marker([lat,lng], {icon}).addTo(map);
+    mapInstances[key] = {map, marker, trail, busId:bus.id};
+  }catch(e){
+    console.error('initOsmMap failed', e);
+    el.innerHTML = `<div class="note" style="padding:14px">Map couldn't load — <a href="${osmLiveUrl(...getBusPosition(bus))}" target="_blank" rel="noopener">open live location in OpenStreetMap ↗</a></div>`;
+  }
+}
+
+function animateMarkers(){
+  try{ pushLocalPositions(); }catch(e){ console.error(e); }
+  buses.forEach(bus=>{
+    const driverOn = driverStatus[driverOfBus(bus.id)]?.status==='ON';
+    if(driverOn) recordTrailPoint(bus.id, getBusPosition(bus));
+  });
+  Object.values(mapInstances).forEach(entry=>{
+    try{
+      const bus = buses.find(b=>b.id===entry.busId);
+      const driverOn = driverStatus[driverOfBus(bus.id)]?.status==='ON';
+      const [lat,lng] = getBusPosition(bus);
+      entry.marker.setOpacity(driverOn ? 1 : .35);
+      entry.marker.setLatLng([lat,lng]);
+      if(entry.trail) entry.trail.setLatLngs(busTrails[bus.id]||[]);
+      if(getBusPositionSource(bus)==='device') entry.map.panTo([lat,lng], {animate:true});
+    }catch(e){ console.error('marker animation failed', e); }
+  });
+  document.querySelectorAll('[data-bus].live-coord-text, [data-bus].live-open').forEach(el=>{
+    try{
+      const bus = buses.find(b=>b.id===el.getAttribute('data-bus'));
+      const driverOn = driverStatus[driverOfBus(bus.id)]?.status==='ON';
+      const [lat,lng] = getBusPosition(bus);
+      const src = getBusPositionSource(bus);
+      const label = src==='device' ? 'Driver\u2019s live location' : (driverOn ? 'Live' : 'Parked');
+      if(el.classList.contains('live-coord-text')){
+        el.innerHTML = `<span class="pulse" style="background:${driverOn?bus.color:'#B9C0B7'}"></span>${driverOn?label:'Parked'} · ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      }
+      if(el.classList.contains('live-open') && !el.hasAttribute('data-geo')){
+        el.href = osmLiveUrl(lat,lng);
+      } else if(el.hasAttribute('data-geo')){
+        el.href = `geo:${lat},${lng}?q=${lat},${lng}(${encodeURIComponent(bus.name)})`;
+      }
+    }catch(e){ console.error('live readout update failed', e); }
+  });
+  requestAnimationFrame(animateMarkers);
+}
+requestAnimationFrame(animateMarkers);
+setInterval(pollSharedPositions, 2500);
+setInterval(pollEventsFromStorage, 2500);
+setInterval(pollPeopleFromStorage, 3000);
+setInterval(pollFleetFromStorage, 3000);
+setInterval(pollManagementAccountsFromStorage, 4000);
+setInterval(pollPendingFromStorage, 3000);
+setInterval(checkAutoRollCall, 15000);
+pollSharedPositions();
+pollEventsFromStorage();
+pollPeopleFromStorage();
+pollFleetFromStorage();
+pollManagementAccountsFromStorage();
+pollPendingFromStorage();
+
+/* =========================================================
+   RENDER HELPERS
+   ========================================================= */
+function fmtTime(d){ return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}); }
+function sinceLabel(entry){
+  return entry ? `${entry.status} since ${fmtTime(entry.since)}` : 'OFF — no event yet today';
+}
+
+let mapPending = []; // [{key, containerId, bus}] queued each render, initialized after DOM insert
+
+function routeCard(bus, scope){
+  const drv = drivers.find(d=>d.id===driverOfBus(bus.id));
+  const drvOn = drv && driverStatus[drv.id]?.status==='ON';
+  const key = scope+'-'+bus.id;
+  const containerId = 'osm-'+key;
+  mapPending.push({key, containerId, bus});
+  const [lat,lng] = getBusPosition(bus);
+  return `
+  <div class="route-card">
+    <div class="route-card-head">
+      <span class="name">${bus.name}</span>
+      <span class="pill ${drvOn?'on':'off'}"><span class="dot"></span>${drvOn?'live':'not moving'}</span>
+    </div>
+    <div class="leaflet-route" id="${containerId}"></div>
+    <div class="live-row">
+      <span class="live-coord-text" data-bus="${bus.id}">·</span>
+      <a class="live-open" data-bus="${bus.id}" href="${osmLiveUrl(lat,lng)}" target="_blank" rel="noopener">Open live in OpenStreetMap ↗</a>
+      ${IS_NATIVE_APP ? `<a class="live-open" data-bus="${bus.id}" data-geo="1" href="geo:${lat},${lng}?q=${lat},${lng}(${encodeURIComponent(bus.name)})">Open in Maps app ↗</a>` : ''}
+    </div>
+    <div class="note" style="margin-top:8px">Driver: ${drv?drv.name:'— unassigned —'}${drv?` — ${sinceLabel(driverStatus[drv.id])}`:''}</div>
+  </div>`;
+}
+
+/* =========================================================
+   VIEWS
+   ========================================================= */
+let state = { role:'landing', driverId:'d1', studentId:'s1', guardianId:'g1', studentFormMsg:null, guardianFormMsg:null, locationPrompt:null, busFormMsg:null, pwFormMsg:null, signupMsg:{driver:null,student:null,parent:null,mgmt:null} };
+let auth = { driver:null, student:null, parent:null, mgmt:null }; // id of the logged-in account per role, or null
+let loginError = { driver:null, student:null, parent:null, mgmt:null };
+let authMode = { driver:'login', student:'login', parent:'login', mgmt:'login' }; // 'login' or 'signup'
+let managementAccounts = [ {id:'m1', name:'Admin', username:'admin', password:'omnibus123'} ];
+let pendingAccounts = []; // signup requests awaiting Management approval: {id, type, name, username, password, ...details}
+
+function toggleAuthMode(role){
+  authMode[role] = authMode[role]==='login' ? 'signup' : 'login';
+  loginError[role] = null;
+  render();
+}
+
+function attemptLogin(role){
+  const user = document.getElementById(`login-${role}-user`).value.trim();
+  const pass = document.getElementById(`login-${role}-pass`).value;
+  let match;
+  if(role==='driver') match = drivers.find(d=>d.username && d.username===user && d.password===pass);
+  else if(role==='student') match = students.find(s=>s.username && s.username===user && s.password===pass);
+  else if(role==='parent') match = guardians.find(g=>g.username && g.username===user && g.password===pass);
+  else if(role==='mgmt') match = managementAccounts.find(m=>m.username===user && m.password===pass);
+  if(!match){
+    const pending = pendingAccounts.find(p=>p.type===role && p.username===user);
+    loginError[role] = pending
+      ? "This account is still waiting on Management's approval — try again once it's approved."
+      : 'Incorrect username or password.';
+    render();
+    return;
+  }
+  loginError[role] = null;
+  auth[role] = match.id;
+  if(role==='driver') state.driverId = match.id;
+  if(role==='student') state.studentId = match.id;
+  if(role==='parent') state.guardianId = match.id;
+  render();
+}
+
+function logout(role){
+  auth[role] = null;
+  loginError[role] = null;
+  render();
+}
+
+function currentManagementAccount(){
+  return managementAccounts.find(m=>m.id===auth.mgmt);
+}
+
+function handleChangeManagementPassword(){
+  const acct = currentManagementAccount();
+  if(!acct) return;
+  const current = document.getElementById('mgmtCurrentPass').value;
+  const next = document.getElementById('mgmtNewPass').value;
+  if(current !== acct.password){
+    state.pwFormMsg = {type:'error', text:'Current password is incorrect.'};
+    render();
+    return;
+  }
+  if(!next || next.length < 4){
+    state.pwFormMsg = {type:'error', text:'New password must be at least 4 characters.'};
+    render();
+    return;
+  }
+  acct.password = next;
+  saveManagementAccountsToStorage();
+  state.pwFormMsg = {type:'success', text:'Password updated.'};
+  render();
+}
+
+function handleManagementSignup(){
+  const name = document.getElementById('mgmtSignupName').value.trim();
+  const user = document.getElementById('mgmtSignupUser').value.trim();
+  const pass = document.getElementById('mgmtSignupPass').value;
+  if(!name || !user || !pass){
+    state.signupMsg.mgmt = {type:'error', text:'Name, username, and password are all required.'};
+    render();
+    return;
+  }
+  if(managementAccounts.find(m=>m.username===user)){
+    state.signupMsg.mgmt = {type:'error', text:'That username is already taken.'};
+    render();
+    return;
+  }
+  const acct = {id:newPersonId('m'), name, username:user, password:pass};
+  managementAccounts.push(acct);
+  saveManagementAccountsToStorage();
+  auth.mgmt = acct.id; // new admins get straight in — management is the trusted top tier
+  authMode.mgmt = 'login';
+  render();
+}
+
+async function saveManagementAccountsToStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    await window.storage.set('managementAccounts', JSON.stringify(managementAccounts), true);
+  }catch(e){ sharedSyncOK = false; }
+}
+
+async function pollManagementAccountsFromStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    const res = await window.storage.get('managementAccounts', true);
+    if(!res || !res.value) return;
+    const remote = JSON.parse(res.value);
+    let changed = false;
+    remote.forEach(rm=>{
+      const existing = managementAccounts.find(m=>m.id===rm.id);
+      if(!existing){ managementAccounts.push(rm); changed = true; }
+      else if(existing.password !== rm.password){ existing.password = rm.password; changed = true; }
+    });
+    if(changed) render();
+  }catch(e){ /* no shared admin accounts yet, or storage unavailable — ignore */ }
+}
+
+/* =========================================================
+   ACCOUNT REQUESTS: self-signup for driver/student/parent goes
+   into a pending queue; Management approves or rejects each one.
+   ========================================================= */
+function submitPendingAccount(request){
+  const acct = {id:newPersonId('req'), requestedAt:new Date().toISOString(), ...request};
+  pendingAccounts.push(acct);
+  savePendingToStorage();
+  return acct;
+}
+
+async function savePendingToStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    await window.storage.set('pendingAccounts', JSON.stringify(pendingAccounts), true);
+  }catch(e){ sharedSyncOK = false; }
+}
+
+async function pollPendingFromStorage(){
+  if(!sharedSyncOK) return;
+  try{
+    const res = await window.storage.get('pendingAccounts', true);
+    if(!res || !res.value) return;
+    const remote = JSON.parse(res.value);
+    if(remote.length === pendingAccounts.length) return;
+    pendingAccounts = remote;
+    render();
+  }catch(e){ /* no shared requests yet, or storage unavailable — ignore */ }
+}
+
+function handleDriverSignup(){
+  const name = document.getElementById('signupDriverName').value.trim();
+  const user = document.getElementById('signupDriverUser').value.trim();
+  const pass = document.getElementById('signupDriverPass').value;
+  const orgId = document.getElementById('signupDriverOrg').value;
+  const busChoice = document.getElementById('signupDriverBus').value;
+  if(!name || !user || !pass || !orgId){
+    state.signupMsg.driver = {type:'error', text:'Name, username, password, and a fleet are all required.'};
+    render();
+    return;
+  }
+  if(driversInOrg(orgId).find(d=>d.username===user) || pendingInOrg(orgId).find(p=>p.username===user)){
+    state.signupMsg.driver = {type:'error', text:'That username is already taken or already requested for this fleet.'};
+    render();
+    return;
+  }
+  let details = {};
+  if(busChoice === '__new__'){
+    const busName = document.getElementById('signupDriverBusName').value.trim();
+    const lat = parseFloat(document.getElementById('signupDriverLat').value);
+    const lng = parseFloat(document.getElementById('signupDriverLng').value);
+    if(!busName || Number.isNaN(lat) || Number.isNaN(lng)){
+      state.signupMsg.driver = {type:'error', text:'Give the new bus a name and a valid route center (latitude & longitude).'};
+      render();
+      return;
+    }
+    details = {busId:'__new__', busName, centerLat:lat, centerLng:lng};
+  } else {
+    details = {busId:busChoice};
+  }
+  submitPendingAccount({type:'driver', name, username:user, password:pass, orgId, ...details});
+  state.signupMsg.driver = {type:'success', text:'Request submitted — you can log in once Management approves it.'};
+  authMode.driver = 'login';
+  render();
+}
+
+function handleStudentSignup(){
+  const name = document.getElementById('signupStudentName').value.trim();
+  const user = document.getElementById('signupStudentUser').value.trim();
+  const pass = document.getElementById('signupStudentPass').value;
+  const orgId = document.getElementById('signupStudentOrg').value;
+  const busId = document.getElementById('signupStudentBus').value;
+  const guardianIds = Array.from(document.querySelectorAll('.signupStudentGuardianChk:checked')).map(el=>el.value);
+  if(!name || !user || !pass || !orgId || !busId){
+    state.signupMsg.student = {type:'error', text:'Name, username, password, fleet, and a bus are all required.'};
+    render();
+    return;
+  }
+  if(studentsInOrg(orgId).find(s=>s.username===user) || pendingInOrg(orgId).find(p=>p.username===user)){
+    state.signupMsg.student = {type:'error', text:'That username is already taken or already requested for this fleet.'};
+    render();
+    return;
+  }
+  submitPendingAccount({type:'student', name, username:user, password:pass, orgId, busId, guardianIds});
+  state.signupMsg.student = {type:'success', text:'Request submitted — you can log in once Management approves it.'};
+  authMode.student = 'login';
+  render();
+}
+
+function handleParentSignup(){
+  const name = document.getElementById('signupParentName').value.trim();
+  const user = document.getElementById('signupParentUser').value.trim();
+  const pass = document.getElementById('signupParentPass').value;
+  const orgId = document.getElementById('signupParentOrg').value;
+  const studentIds = Array.from(document.querySelectorAll('.signupParentStudentChk:checked')).map(el=>el.value);
+  if(!name || !user || !pass || !orgId){
+    state.signupMsg.parent = {type:'error', text:'Name, username, password, and a fleet are all required.'};
+    render();
+    return;
+  }
+  if(guardiansInOrg(orgId).find(g=>g.username===user) || pendingInOrg(orgId).find(p=>p.username===user)){
+    state.signupMsg.parent = {type:'error', text:'That username is already taken or already requested for this fleet.'};
+    render();
+    return;
+  }
+  submitPendingAccount({type:'parent', name, username:user, password:pass, orgId, studentIds});
+  state.signupMsg.parent = {type:'success', text:'Request submitted — you can log in once Management approves it.'};
+  authMode.parent = 'login';
+  render();
+}
+
+function approveRequest(id){
+  const req = pendingAccounts.find(p=>p.id===id);
+  if(!req || req.orgId!==currentOrgId()) return; // requests only ever approvable by the admin of the org they were submitted to
+  if(req.type==='driver' && req.busId!=='__new__' && (!busesInOrg(req.orgId).find(b=>b.id===req.busId))) return;
+  if(req.type==='student'){
+    addStudent({name:req.name, busId:req.busId, guardianIds:req.guardianIds||[], username:req.username, password:req.password});
+  } else if(req.type==='parent'){
+    addGuardian({name:req.name, studentIds:req.studentIds||[], username:req.username, password:req.password});
+  } else if(req.type==='driver'){
+    if(req.busId === '__new__'){
+      addBus({name:req.busName, centerLat:req.centerLat, centerLng:req.centerLng, driverName:req.name, driverUsername:req.username, driverPassword:req.password});
+    } else {
+      const driver = {id:newPersonId('d'), name:req.name, username:req.username, password:req.password};
+      drivers.push(driver);
+      driverBusAssignment[driver.id] = req.busId;
+      saveFleetToStorage();
+    }
+  }
+  pendingAccounts = pendingAccounts.filter(p=>p.id!==id);
+  savePendingToStorage();
+  render();
+}
+
+function rejectRequest(id){
+  const req = pendingAccounts.find(p=>p.id===id);
+  if(!req || req.orgId!==currentOrgId()) return;
+  pendingAccounts = pendingAccounts.filter(p=>p.id!==id);
+  savePendingToStorage();
+  render();
+}
+
+function renderRoleRow(){
+  const row = document.getElementById('roleRow');
+  if(state.role==='landing'){ row.innerHTML=''; return; }
+  const roles = [
+    {id:'driver', label:'Driver App', color:'#F4A623'},
+    {id:'student', label:'Student App', color:'#2E8B84'},
+    {id:'parent', label:'Parent App', color:'#E15B4D'},
+    {id:'mgmt', label:'Management', color:'#C6CDD1'},
+  ];
+  row.innerHTML = roles.map(r=>`
+    <button class="role-badge ${state.role===r.id?'active':''}" onclick="setRole('${r.id}')">
+      <span class="dot" style="background:${r.color}"></span>${r.label}
+    </button>`).join('');
+}
+function setRole(r){ state.role=r; render(); }
+
+function viewLanding(){
+  const roles = [
+    {id:'driver', label:'Driver App', color:'#F4A623', desc:'Toggle on-duty and share your live location.'},
+    {id:'student', label:'Student App', color:'#2E8B84', desc:"Check in as you board the bus."},
+    {id:'parent', label:'Parent App', color:'#E15B4D', desc:"Track your child's bus, live."},
+    {id:'mgmt', label:'Management', color:'#C6CDD1', desc:'Fleet status, roll-call, and accounts.'},
+  ];
+  return `
+  <div class="landing">
+    <div class="landing-mark"></div>
+    <h1>Omnibus</h1>
+    <p class="tagline">One app, four views — driver, student, parent, and management, all reading the same live bus.</p>
+    <div class="landing-grid">
+      ${roles.map(r=>`
+        <div class="landing-card" onclick="setRole('${r.id}')">
+          <span class="dot" style="background:${r.color}"></span>
+          <h3>${r.label}</h3>
+          <p>${r.desc}</p>
+        </div>`).join('')}
+    </div>
+    <p class="landing-foot">Not about where the bus is at every moment — just two facts, timestamped: the driver is on duty, and the student is on the bus.</p>
+  </div>`;
+}
+
+function loginView(role, label, hint, signupLabel){
+  const err = loginError[role];
+  const msg = state.signupMsg[role];
+  return `
+  <div class="login-wrap">
+    <div class="panel">
+      <div class="panel-head"><div><p class="eyebrow">${label}</p><h2>Log in</h2></div></div>
+      <div class="form-field"><label>Username</label><input type="text" id="login-${role}-user" placeholder="Username" onkeydown="if(event.key==='Enter')attemptLogin('${role}')"></div>
+      <div class="form-field"><label>Password</label><input type="password" id="login-${role}-pass" placeholder="Password" onkeydown="if(event.key==='Enter')attemptLogin('${role}')"></div>
+      <button class="add-btn" style="width:100%" onclick="attemptLogin('${role}')">Log in</button>
+      ${err ? `<div class="form-msg error">${err}</div>` : ''}
+      ${msg ? `<div class="form-msg ${msg.type}">${msg.text}</div>` : ''}
+      <div class="login-hint">${hint}</div>
+      <p style="text-align:center;margin-top:16px"><button class="link-btn" onclick="toggleAuthMode('${role}')">${signupLabel}</button></p>
+    </div>
+  </div>`;
+}
+function viewDriverLogin(){ return loginView('driver', 'Driver App', `Demo account: <b>marcus</b> / <b>drive123</b>`, "New driver? Request an account"); }
+function viewStudentLogin(){ return loginView('student', 'Student App', `Demo account: <b>ava</b> / <b>ride123</b>`, "New here? Request an account"); }
+function viewParentLogin(){ return loginView('parent', 'Parent App', `Demo account: <b>rachel</b> / <b>family123</b>`, "New here? Request an account"); }
+function viewMgmtLogin(){ return loginView('mgmt', 'Management', `Default admin account: <b>admin</b> / <b>omnibus123</b>. Each admin account runs its own separate fleet — creating a new one starts you with an empty roster, not the default admin's data.`, "Create a new admin account"); }
+
+function signupWrap(role, label, formHtml){
+  const msg = state.signupMsg[role];
+  return `
+  <div class="login-wrap" style="max-width:400px">
+    <div class="panel">
+      <div class="panel-head"><div><p class="eyebrow">${label}</p><h2>Request an account</h2></div></div>
+      ${formHtml}
+      ${msg ? `<div class="form-msg ${msg.type}">${msg.text}</div>` : ''}
+      <p style="text-align:center;margin-top:16px"><button class="link-btn" onclick="toggleAuthMode('${role}')">Already have an account? Log in</button></p>
+    </div>
+  </div>`;
+}
+
+function orgOptionsHtml(selected){
+  return managementAccounts.map(m=>`<option value="${m.id}" ${m.id===selected?'selected':''}>${m.name}'s fleet</option>`).join('');
+}
+
+function renderDriverSignupBusOptions(orgId){
+  const openBuses = busesInOrg(orgId).filter(b=>!driverOfBus(b.id));
+  const sel = document.getElementById('signupDriverBus');
+  if(sel){
+    sel.innerHTML = `${openBuses.map(b=>`<option value="${b.id}">${b.name} (needs a driver)</option>`).join('')}<option value="__new__">Request a brand-new bus</option>`;
+  }
+  const fields = document.getElementById('signupDriverNewBusFields');
+  if(fields) fields.style.display = openBuses.length ? 'none' : 'block';
+}
+
+function viewDriverSignup(){
+  const defaultOrg = managementAccounts[0]?.id;
+  const openBuses = busesInOrg(defaultOrg).filter(b=>!driverOfBus(b.id));
+  return signupWrap('driver', 'Driver App', `
+    <div class="form-field"><label>Full name</label><input type="text" id="signupDriverName" placeholder="Your name"></div>
+    <div class="form-field"><label>Choose a username</label><input type="text" id="signupDriverUser" placeholder="Username"></div>
+    <div class="form-field"><label>Choose a password</label><input type="password" id="signupDriverPass" placeholder="Password"></div>
+    <div class="form-field">
+      <label>Which fleet?</label>
+      <select id="signupDriverOrg" onchange="renderDriverSignupBusOptions(this.value)">${orgOptionsHtml(defaultOrg)}</select>
+    </div>
+    <div class="form-field">
+      <label>Which bus?</label>
+      <select id="signupDriverBus" onchange="document.getElementById('signupDriverNewBusFields').style.display = this.value==='__new__' ? 'block' : 'none'">
+        ${openBuses.map(b=>`<option value="${b.id}">${b.name} (needs a driver)</option>`).join('')}
+        <option value="__new__">Request a brand-new bus</option>
+      </select>
+    </div>
+    <div id="signupDriverNewBusFields" style="display:${openBuses.length?'none':'block'}">
+      <div class="form-grid">
+        <div class="form-field"><label>New bus name</label><input type="text" id="signupDriverBusName" placeholder="e.g. Bus 21"></div>
+        <div class="form-field"></div>
+        <div class="form-field"><label>Route center — latitude</label><input type="text" id="signupDriverLat" placeholder="e.g. 37.7749"></div>
+        <div class="form-field"><label>Route center — longitude</label><input type="text" id="signupDriverLng" placeholder="e.g. -122.4194"></div>
+      </div>
+    </div>
+    <button class="add-btn" style="width:100%" onclick="handleDriverSignup()">Submit request</button>
+    <p class="note" style="margin-top:10px">Your request goes to that fleet's Management for approval before you can log in.</p>
+  `);
+}
+
+function renderStudentSignupOptions(orgId){
+  const busSel = document.getElementById('signupStudentBus');
+  if(busSel) busSel.innerHTML = busesInOrg(orgId).map(b=>`<option value="${b.id}">${b.name}</option>`).join('');
+  const gList = document.getElementById('signupStudentGuardianList');
+  if(gList){
+    const gs = guardiansInOrg(orgId);
+    gList.innerHTML = gs.map(g=>`<label><input type="checkbox" class="signupStudentGuardianChk" value="${g.id}">${g.name}</label>`).join('') || '<span class="note">No guardians registered yet.</span>';
+  }
+}
+
+function viewStudentSignup(){
+  const defaultOrg = managementAccounts[0]?.id;
+  return signupWrap('student', 'Student App', `
+    <div class="form-field"><label>Full name</label><input type="text" id="signupStudentName" placeholder="Your name"></div>
+    <div class="form-field"><label>Choose a username</label><input type="text" id="signupStudentUser" placeholder="Username"></div>
+    <div class="form-field"><label>Choose a password</label><input type="password" id="signupStudentPass" placeholder="Password"></div>
+    <div class="form-field">
+      <label>Which fleet?</label>
+      <select id="signupStudentOrg" onchange="renderStudentSignupOptions(this.value)">${orgOptionsHtml(defaultOrg)}</select>
+    </div>
+    <div class="form-field"><label>Which bus do you ride?</label><select id="signupStudentBus">${busesInOrg(defaultOrg).map(b=>`<option value="${b.id}">${b.name}</option>`).join('')}</select></div>
+    <div class="form-field">
+      <label>Link to your guardian(s) (optional)</label>
+      <div class="chk-list" id="signupStudentGuardianList">
+        ${guardiansInOrg(defaultOrg).map(g=>`<label><input type="checkbox" class="signupStudentGuardianChk" value="${g.id}">${g.name}</label>`).join('') || '<span class="note">No guardians registered yet.</span>'}
+      </div>
+    </div>
+    <button class="add-btn" style="width:100%" onclick="handleStudentSignup()">Submit request</button>
+    <p class="note" style="margin-top:10px">Your request goes to that fleet's Management for approval before you can log in.</p>
+  `);
+}
+
+function renderParentSignupOptions(orgId){
+  const sList = document.getElementById('signupParentStudentList');
+  if(sList){
+    const ss = studentsInOrg(orgId);
+    sList.innerHTML = ss.map(s=>`<label><input type="checkbox" class="signupParentStudentChk" value="${s.id}">${s.name}</label>`).join('') || '<span class="note">No students registered yet.</span>';
+  }
+}
+
+function viewParentSignup(){
+  const defaultOrg = managementAccounts[0]?.id;
+  return signupWrap('parent', 'Parent App', `
+    <div class="form-field"><label>Full name</label><input type="text" id="signupParentName" placeholder="Your name"></div>
+    <div class="form-field"><label>Choose a username</label><input type="text" id="signupParentUser" placeholder="Username"></div>
+    <div class="form-field"><label>Choose a password</label><input type="password" id="signupParentPass" placeholder="Password"></div>
+    <div class="form-field">
+      <label>Which fleet?</label>
+      <select id="signupParentOrg" onchange="renderParentSignupOptions(this.value)">${orgOptionsHtml(defaultOrg)}</select>
+    </div>
+    <div class="form-field">
+      <label>Link to your child(ren)</label>
+      <div class="chk-list" id="signupParentStudentList">
+        ${studentsInOrg(defaultOrg).map(s=>`<label><input type="checkbox" class="signupParentStudentChk" value="${s.id}">${s.name}</label>`).join('') || '<span class="note">No students registered yet.</span>'}
+      </div>
+    </div>
+    <button class="add-btn" style="width:100%" onclick="handleParentSignup()">Submit request</button>
+    <p class="note" style="margin-top:10px">Your request goes to that fleet's Management for approval before you can log in.</p>
+  `);
+}
+
+function viewMgmtSignup(){
+  return signupWrap('mgmt', 'Management', `
+    <div class="form-field"><label>Full name</label><input type="text" id="mgmtSignupName" placeholder="Your name"></div>
+    <div class="form-field"><label>Choose a username</label><input type="text" id="mgmtSignupUser" placeholder="Username"></div>
+    <div class="form-field"><label>Choose a password</label><input type="password" id="mgmtSignupPass" placeholder="Password"></div>
+    <button class="add-btn" style="width:100%" onclick="handleManagementSignup()">Create admin account</button>
+    <p class="note" style="margin-top:10px">Management accounts don't need approval — you'll be signed in right away, with your own empty fleet. You won't see any other admin's buses, drivers, students, or parents, and they won't see yours.</p>
+  `);
+}
+
+function viewDriver(){
+  const d = drivers.find(x=>x.id===state.driverId);
+  const bid = busOfDriver(d.id);
+  const bus = buses.find(b=>b.id===bid);
+  const status = driverStatus[d.id]?.status || 'OFF';
+  const isOn = status==='ON';
+  const sharing = driverGeoSource[bid]==='device';
+  return `
+  <div class="logout-row"><button class="link-btn" onclick="logout('driver')">Log out (${d.name})</button></div>
+  <div class="panel">
+    <div class="panel-head">
+      <div><p class="eyebrow">Driver App</p><h2>Duty status</h2></div>
+    </div>
+    <div class="toggle-wrap">
+      <button class="toggle-btn ${isOn?'':'off'}" style="background:${isOn?bus.color:''}" onclick="toggleDriver('${d.id}')">
+        ${isOn?'End<br>route':'Start<br>route'}
+      </button>
+      <div class="toggle-status">Assigned today to <b>${bus.name}</b><br>${sinceLabel(driverStatus[d.id])}</div>
+      ${isOn ? `<div class="share-status-row">
+        <span class="pill ${sharing?'on':'off'}"><span class="dot"></span>${sharing?'Sharing your live location':'Using an estimated position'}</span>
+        ${sharing
+          ? `<button class="link-btn" onclick="stopSharingLocation('${d.id}')">Stop sharing</button>`
+          : `<button class="link-btn" onclick="shareLocationLater('${d.id}')">Share my location</button>`}
+      </div>` : ''}
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Your route</h2></div>
+    ${routeCard(bus,'driver')}
+    <p class="note">Starting your route notifies every guardian with a child on ${bus.name}, plus Management. Ending it closes today's duty interval.</p>
+  </div>`;
+}
+
+function viewStudent(){
+  const s = students.find(x=>x.id===state.studentId);
+  const bus = buses.find(b=>b.id===s.busId);
+  const drv = drivers.find(d=>d.id===driverOfBus(bus.id));
+  const driverOn = driverStatus[drv.id]?.status==='ON';
+  const status = studentStatus[s.id]?.status || 'OFF';
+  const isOn = status==='ON';
+  const liveSrc = getBusPositionSource(bus);
+  return `
+  <div class="logout-row"><button class="link-btn" onclick="logout('student')">Log out (${s.name})</button></div>
+  <div class="panel">
+    <div class="panel-head">
+      <div><p class="eyebrow">Student App</p><h2>Boarding status</h2></div>
+    </div>
+    ${!driverOn ? `<p class="pill flag"><span class="dot"></span>Driver hasn't started duty yet — tapping in will be flagged</p>` : ''}
+    <div class="toggle-wrap">
+      <button class="toggle-btn ${isOn?'':'off'}" style="background:${isOn?bus.color:''}" onclick="toggleStudent('${s.id}')">
+        ${isOn?"I'm off<br>the bus":"I'm on<br>the bus"}
+      </button>
+      <div class="toggle-status">Riding <b>${bus.name}</b> with ${drv.name}<br>${sinceLabel(studentStatus[s.id])}</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Live route</h2></div>
+    ${driverOn ? `<p class="pill ${liveSrc==='device'?'on':'off'}" style="margin-bottom:10px"><span class="dot"></span>${liveSrc==='device'?"Synced to the driver's real-time location":'Estimated position (driver hasn\u2019t shared real GPS)'}</p>` : ''}
+    ${routeCard(bus,'student')}
+  </div>`;
+}
+
+function viewParent(){
+  const g = guardians.find(x=>x.id===state.guardianId);
+  const kids = g.children.map(cid=>students.find(s=>s.id===cid)).filter(Boolean);
+  const busIds = [...new Set(kids.map(k=>k.busId))];
+  return `
+  <div class="logout-row"><button class="link-btn" onclick="logout('parent')">Log out (${g.name})</button></div>
+  <div class="panel">
+    <div class="panel-head">
+      <div><p class="eyebrow">Parent App</p><h2>Your family</h2></div>
+    </div>
+    ${kids.map(k=>{
+      const bus = buses.find(b=>b.id===k.busId);
+      const st = studentStatus[k.id];
+      const drvOn = driverStatus[driverOfBus(bus.id)]?.status==='ON';
+      return `<div class="child-card">
+        <div class="who"><b>${k.name}</b><span>${bus.name} · driver ${drvOn?'on duty':'not on duty'}</span></div>
+        <span class="pill ${st?.status==='ON'?(st.flagged?'flag':'on'):'off'}"><span class="dot"></span>${st?st.status:'OFF'}${st?` · ${fmtTime(st.since)}`:''}</span>
+      </div>`;
+    }).join('')}
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Live route${busIds.length>1?'s':''}</h2></div>
+    <div class="grid2">${busIds.map(bid=>routeCard(buses.find(b=>b.id===bid),'parent-'+bid)).join('')}</div>
+    <p class="note">You only ever see your own children and their bus — never other families' activity.</p>
+  </div>`;
+}
+
+function viewMgmt(){
+  const buses = myBuses();
+  const rows = myEvents().slice(0,40).map(ev=>{
+    const who = (ev.actorType==='DRIVER' ? drivers.find(d=>d.id===ev.actorId) : students.find(s=>s.id===ev.actorId))?.name || '(removed account)';
+    const r = computeRecipients(ev);
+    return `<div class="feed-row">
+      <span class="feed-time">${fmtTime(ev.tServer)}</span>
+      <span>${ev.actorType==='DRIVER'?'🚌':'🎒'} <b>${who}</b> → ${ev.eventType}${ev.autoClosed?' <span style="color:#E15B4D">⚑ auto-closed</span>':(ev.flagged?' <span style="color:#E15B4D">⚑ early</span>':'')}</span>
+      <span class="feed-recip">${r.count} notified</span>
+    </div>`;
+  }).join('') || `<div class="feed-row"><span></span><span class="note">No events yet — trigger a driver or student toggle.</span><span></span></div>`;
+
+  return `
+  <div class="logout-row"><button class="link-btn" onclick="logout('mgmt')">Log out (Admin)</button></div>
+  <div class="panel">
+    <div class="panel-head"><div><p class="eyebrow">Management Dashboard</p><h2>All buses, live</h2></div></div>
+    <div class="grid2">${buses.map(b=>routeCard(b,'mgmt-'+b.id)).join('')}</div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2>Fleet status</h2></div>
+    <table>
+      <tr><th>Bus</th><th>Driver</th><th>Status</th><th>Riders on board</th></tr>
+      ${buses.map(b=>{
+        const drv = drivers.find(d=>d.id===driverOfBus(b.id));
+        const onboard = studentsOnBus(b.id).filter(s=>studentStatus[s.id]?.status==='ON').length;
+        const total = studentsOnBus(b.id).length;
+        const drvOn = drv && driverStatus[drv.id]?.status==='ON';
+        return `<tr><td>${b.name}</td><td>${drv?drv.name:'— unassigned —'}</td><td><span class="pill ${drvOn?'on':'off'}"><span class="dot"></span>${drvOn?'ON':'OFF'}</span></td><td>${onboard} / ${total}</td></tr>`;
+      }).join('')}
+    </table>
+  </div>
+  ${fleetPanel()}
+  ${peoplePanel()}
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Roll-call check</h2>
+      <select id="rollBus">${buses.map(b=>`<option value="${b.id}">${b.name}</option>`).join('')}</select>
+    </div>
+    <button class="missing-btn" onclick="runRollCall()">Run roll-call for selected bus</button>
+    <div class="missing-list" id="rollResult"></div>
+    <p class="note">Missing(b) = every student assigned to the bus with no boarding event yet today. Sent only to Management, not parents, to avoid false alarms.</p>
+  </div>
+  ${accountRequestsPanel()}
+  <div class="panel">
+    <div class="panel-head"><h2>Event log</h2></div>
+    <div class="feed mono">${rows}</div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><div><p class="eyebrow">Management · Security</p><h2>Change admin password</h2></div></div>
+    <div class="form-grid">
+      <div class="form-field"><label>Current password</label><input type="password" id="mgmtCurrentPass" placeholder="Current password"></div>
+      <div class="form-field"><label>New password</label><input type="password" id="mgmtNewPass" placeholder="New password"></div>
+    </div>
+    <button class="add-btn" onclick="handleChangeManagementPassword()">Update password</button>
+    ${state.pwFormMsg ? `<div class="form-msg ${state.pwFormMsg.type}">${state.pwFormMsg.text}</div>` : ''}
+    <p class="note">Signed in as <span class="mono">${currentManagementAccount()?.username||'—'}</span>, managing your own fleet. Other admins have their own separate buses, drivers, students, and parents — nothing here is shared with them. They can create their own account from the Management login screen.</p>
+  </div>`;
+}
+
+function accountRequestsPanel(){
+  const pending = myPendingAccounts();
+  if(pending.length===0) return '';
+  return `
+  <div class="panel">
+    <div class="panel-head"><div><p class="eyebrow">Management · Approvals</p><h2>Account requests (${pending.length})</h2></div></div>
+    <table>
+      <tr><th>Type</th><th>Name</th><th>Username</th><th>Details</th><th></th></tr>
+      ${pending.map(p=>{
+        let details = '—';
+        if(p.type==='student'){
+          const bus = buses.find(b=>b.id===p.busId);
+          const gs = (p.guardianIds||[]).map(gid=>guardians.find(g=>g.id===gid)?.name).filter(Boolean);
+          details = `${bus?bus.name:'unknown bus'}${gs.length?` · guardians: ${gs.join(', ')}`:''}`;
+        } else if(p.type==='parent'){
+          const ss = (p.studentIds||[]).map(sid=>students.find(s=>s.id===sid)?.name).filter(Boolean);
+          details = ss.length ? `children: ${ss.join(', ')}` : 'no children linked';
+        } else if(p.type==='driver'){
+          details = p.busId==='__new__' ? `new bus: ${p.busName}` : (buses.find(b=>b.id===p.busId)?.name || 'unknown bus');
+        }
+        return `<tr><td style="text-transform:capitalize">${p.type}</td><td>${p.name}</td><td class="mono">${p.username}</td><td>${details}</td>
+          <td style="white-space:nowrap">
+            <button class="add-btn" style="padding:6px 10px;font-size:.75rem" onclick="approveRequest('${p.id}')">Approve</button>
+            <button class="del-btn" onclick="rejectRequest('${p.id}')">Reject</button>
+          </td></tr>`;
+      }).join('')}
+    </table>
+  </div>`;
+}
+
+function fleetPanel(){
+  const bmsg = state.busFormMsg;
+  const buses = myBuses();
+  return `
+  <div class="panel">
+    <div class="panel-head"><div><p class="eyebrow">Management · Fleet</p><h2>Buses</h2></div></div>
+    <table>
+      <tr><th>Bus</th><th>Driver</th><th>Students assigned</th><th></th></tr>
+      ${buses.map(b=>{
+        const drv = drivers.find(d=>d.id===driverOfBus(b.id));
+        return `<tr><td><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${b.color};margin-right:6px;vertical-align:middle"></span>${b.name}</td><td>${drv?drv.name:'— unassigned —'}</td><td>${studentsOnBus(b.id).length}</td><td><button class="del-btn" onclick="handleDeleteBus('${b.id}','${b.name.replace(/'/g,"\\'")}')">Delete</button></td></tr>`;
+      }).join('')}
+    </table>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Add a new bus</h2></div>
+    <div class="form-grid">
+      <div class="form-field"><label>Bus name</label><input type="text" id="newBusName" placeholder="e.g. Bus 21"></div>
+      <div class="form-field"><label>Driver's name</label><input type="text" id="newBusDriver" placeholder="e.g. Jamie Ortiz"></div>
+      <div class="form-field"><label>Driver username</label><input type="text" id="newBusDriverUser" placeholder="e.g. jortiz"></div>
+      <div class="form-field"><label>Driver password</label><input type="password" id="newBusDriverPass" placeholder="Choose a password"></div>
+      <div class="form-field"><label>Route center — latitude</label><input type="text" id="newBusLat" placeholder="e.g. 37.7749"></div>
+      <div class="form-field"><label>Route center — longitude</label><input type="text" id="newBusLng" placeholder="e.g. -122.4194"></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:4px">
+      <button class="add-btn" onclick="handleAddBus()">Add bus</button>
+      <button class="link-btn" onclick="useMyLocationForNewBus()">Use my current location as route center</button>
+    </div>
+    ${bmsg ? `<div class="form-msg ${bmsg.type}">${bmsg.text}</div>` : ''}
+    <p class="note">A short route is generated automatically around the coordinates you give — enough to show a real, live-trackable path on the map. The new bus, driver, and route show up across every interface right away. A bus can only be deleted once its driver is off duty and it has no students assigned.</p>
+  </div>`;
+}
+
+function peoplePanel(){
+  const smsg = state.studentFormMsg;
+  const gmsg = state.guardianFormMsg;
+  const buses = myBuses();
+  const students = myStudents();
+  const guardians = myGuardians();
+  return `
+  <div class="panel">
+    <div class="panel-head"><div><p class="eyebrow">Management · Accounts</p><h2>Students &amp; parents</h2></div></div>
+    <table>
+      <tr><th>Name</th><th>Role</th><th>Bus / children</th><th>Username</th><th>Password</th><th></th></tr>
+      ${students.map(s=>`<tr><td>${s.name}</td><td>Student</td><td>${buses.find(b=>b.id===s.busId)?.name||'—'}</td><td class="mono">${s.username||'—'}</td><td class="mono">${s.password?'••••••':'—'}</td><td><button class="del-btn" onclick="handleDeleteStudent('${s.id}','${s.name.replace(/'/g,"\\'")}')">Delete</button></td></tr>`).join('')}
+      ${guardians.map(g=>`<tr><td>${g.name}</td><td>Parent</td><td>${g.children.map(cid=>students.find(s=>s.id===cid)?.name).filter(Boolean).join(', ')||'—'}</td><td class="mono">${g.username||'—'}</td><td class="mono">${g.password?'••••••':'—'}</td><td><button class="del-btn" onclick="handleDeleteGuardian('${g.id}','${g.name.replace(/'/g,"\\'")}')">Delete</button></td></tr>`).join('')}
+    </table>
+    <p class="note">Demo credentials only — stored as plain text in this app's own state, not a real authentication system.</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Add a new student</h2></div>
+    <div class="form-grid">
+      <div class="form-field"><label>Full name</label><input type="text" id="newStudentName" placeholder="e.g. Jordan Lee"></div>
+      <div class="form-field"><label>Assign to bus</label><select id="newStudentBus">${buses.map(b=>`<option value="${b.id}">${b.name}</option>`).join('')}</select></div>
+      <div class="form-field"><label>Username</label><input type="text" id="newStudentUser" placeholder="e.g. jlee"></div>
+      <div class="form-field"><label>Password</label><input type="password" id="newStudentPass" placeholder="Choose a password"></div>
+    </div>
+    <div class="form-field" style="margin-bottom:12px">
+      <label>Link to existing guardian(s) (optional)</label>
+      <div class="chk-list">
+        ${guardians.map(g=>`<label><input type="checkbox" class="newStudentGuardianChk" value="${g.id}">${g.name}</label>`).join('') || '<span class="note">No guardians yet — add one below first.</span>'}
+      </div>
+    </div>
+    <button class="add-btn" onclick="handleAddStudent()">Add student</button>
+    ${smsg ? `<div class="form-msg ${smsg.type}">${smsg.text}</div>` : ''}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Add a new parent / guardian</h2></div>
+    <div class="form-grid">
+      <div class="form-field"><label>Full name</label><input type="text" id="newGuardianName" placeholder="e.g. Priya Lee"></div>
+      <div class="form-field"><label>Username</label><input type="text" id="newGuardianUser" placeholder="e.g. plee"></div>
+      <div class="form-field"><label>Password</label><input type="password" id="newGuardianPass" placeholder="Choose a password"></div>
+    </div>
+    <div class="form-field" style="margin-bottom:12px">
+      <label>Link to student(s)</label>
+      <div class="chk-list">
+        ${students.map(s=>`<label><input type="checkbox" class="newGuardianStudentChk" value="${s.id}">${s.name}</label>`).join('') || '<span class="note">No students yet — add one above first.</span>'}
+      </div>
+    </div>
+    <button class="add-btn" onclick="handleAddGuardian()">Add parent / guardian</button>
+    ${gmsg ? `<div class="form-msg ${gmsg.type}">${gmsg.text}</div>` : ''}
+  </div>`;
+}
+
+function missingOnBus(bid){
+  return studentsOnBus(bid).filter(s=>studentStatus[s.id]?.status!=='ON');
+}
+
+function runRollCall(){
+  const bid = document.getElementById('rollBus').value;
+  const missing = missingOnBus(bid);
+  const el = document.getElementById('rollResult');
+  el.innerHTML = missing.length
+    ? `<ul>${missing.map(s=>`<li>${s.name} — no boarding event today</li>`).join('')}</ul>`
+    : `<p class="note">Everyone assigned to this bus has boarded. ✅</p>`;
+}
+
+/* ---- Section 5.4's automatic side: at route-start + 10 minutes, for each
+   active bus, surface Missing(b) to Management on its own — no button
+   click required. Fires once per duty session per bus (self-limiting via
+   rollCallFired) and, like every other notification in this demo, only
+   reaches a tab that's actually open on the Management view. ---- */
+const ROLLCALL_CUTOFF_MS = 10*60*1000;
+let rollCallFired = {};
+function checkAutoRollCall(){
+  buses.forEach(bus=>{
+    const drv = drivers.find(d=>d.id===driverOfBus(bus.id));
+    const st = drv && driverStatus[drv.id];
+    if(!st || st.status!=='ON'){ rollCallFired[bus.id] = false; return; }
+    if(Date.now() - st.since.getTime() < ROLLCALL_CUTOFF_MS) return;
+    if(rollCallFired[bus.id]) return;
+    rollCallFired[bus.id] = true;
+    const missing = missingOnBus(bus.id);
+    if(missing.length && state.role==='mgmt'){
+      pushSystemToast(`⚑ Roll-call — <b>${bus.name}</b>: ${missing.map(s=>s.name).join(', ')} not yet boarded. (Management only)`);
+    }
+  });
+}
+
+function render(){
+  try{
+    // if a logged-in account was deleted by Management, log that session out
+    if(auth.driver && !drivers.find(d=>d.id===auth.driver)) auth.driver = null;
+    if(auth.student && !students.find(s=>s.id===auth.student)) auth.student = null;
+    if(auth.parent && !guardians.find(g=>g.id===auth.parent)) auth.parent = null;
+
+    renderRoleRow();
+    Object.values(mapInstances).forEach(entry=>{ try{ entry.map.remove(); }catch(e){} });
+    mapInstances = {};
+    mapPending = [];
+    const app = document.getElementById('app');
+    if(state.role==='landing') app.innerHTML = viewLanding();
+    else if(state.role==='driver') app.innerHTML = auth.driver ? viewDriver() : (authMode.driver==='signup' ? viewDriverSignup() : viewDriverLogin());
+    else if(state.role==='student') app.innerHTML = auth.student ? viewStudent() : (authMode.student==='signup' ? viewStudentSignup() : viewStudentLogin());
+    else if(state.role==='parent') app.innerHTML = auth.parent ? viewParent() : (authMode.parent==='signup' ? viewParentSignup() : viewParentLogin());
+    else app.innerHTML = auth.mgmt ? viewMgmt() : (authMode.mgmt==='signup' ? viewMgmtSignup() : viewMgmtLogin());
+    mapPending.forEach(({key, containerId, bus}) => initOsmMap(key, containerId, bus));
+    renderLocationModal();
+  }catch(e){
+    console.error('render failed', e);
+  }
+}
+
+function renderLocationModal(){
+  const existing = document.getElementById('locationModal');
+  if(existing) existing.remove();
+  if(!state.locationPrompt) return;
+  const bus = buses.find(b=>b.id===state.locationPrompt.busId);
+  const wrap = document.createElement('div');
+  wrap.id = 'locationModal';
+  wrap.className = 'modal-backdrop';
+  wrap.innerHTML = `
+    <div class="modal-card">
+      <h3>Share your live location?</h3>
+      <p>Starting ${bus.name} — allow this device's real GPS location so students and parents on this bus can see exactly where you are, live, instead of an estimated position.</p>
+      <div class="modal-actions">
+        <button class="modal-btn-primary" onclick="confirmShareLocation()">Share my live location</button>
+        <button class="modal-btn-secondary" onclick="declineShareLocation()">Not now — use estimated route</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+}
+render();
+
+/* ---- Splash/logo screen: shown first, then fades out to reveal the
+   landing screen (already rendered underneath) once the brand has
+   had a moment on screen. ---- */
+setTimeout(()=>{
+  const splash = document.getElementById('splashScreen');
+  if(!splash) return;
+  splash.classList.add('fade-out');
+  setTimeout(()=>splash.remove(), 550);
+}, 1400);
+
+</script>
+</body>
+</html>
